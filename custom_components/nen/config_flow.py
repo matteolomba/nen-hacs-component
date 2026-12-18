@@ -16,7 +16,14 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import NenApiClient, NenApiError, NenAuthError
-from .const import CONF_EXCLUDED, CONF_PASSWORD, CONF_USERNAME, DOMAIN
+from .const import (
+    CONF_EXCLUDED,
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    DOMAIN,
+    UTILITY_ELECTRICITY,
+    UTILITY_GAS,
+)
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
@@ -30,7 +37,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
 STEP_REAUTH_DATA_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): str})
 
 
-UTILITY_LABELS = {"EE": "Electricity", "GA": "Gas"}
+UTILITY_LABELS = {UTILITY_ELECTRICITY: "Electricity", UTILITY_GAS: "Gas"}
 
 
 def _subscription_label(entry: dict) -> str:

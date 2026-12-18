@@ -14,4 +14,8 @@ COGNITO_USER_POOL_ID = "eu-central-1_zGQHXW8Qs"
 COGNITO_CLIENT_ID = "47pks374hb18qs9u050v2ecpl8"
 API_BASE_URL = "https://prod.api.nen.it"
 
+# Utility codes as NeN's API names them: electricity and gas.
+UTILITY_ELECTRICITY = "EE"
+UTILITY_GAS = "GA"
+
 SCAN_INTERVAL_HOURS = 6

@@ -17,7 +17,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, UTILITY_ELECTRICITY, UTILITY_GAS
 from .coordinator import NenDataCoordinator
 from .models import subscription_identity
 
@@ -25,7 +25,7 @@ from .models import subscription_identity
 @dataclass(frozen=True)
 class NenSensorDescription(SensorEntityDescription):
     value_fn: Callable[[dict], Any] = lambda _: None
-    utility: str = "EE"  # "EE" or "GA"
+    utility: str = UTILITY_ELECTRICITY  # UTILITY_ELECTRICITY or UTILITY_GAS
 
 
 ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
@@ -36,7 +36,7 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=2,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("ytd"),
     ),
     NenSensorDescription(
@@ -46,7 +46,7 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=0,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("cap"),
     ),
     NenSensorDescription(
@@ -55,7 +55,7 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="%",
         suggested_display_precision=1,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get(
             "cap_usage_percentage"
         ),
@@ -67,7 +67,7 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=2,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("latest_value"),
     ),
     NenSensorDescription(
@@ -76,7 +76,7 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="EUR",
         suggested_display_precision=2,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: sub.get("contract", {}).get("monthly_rate"),
     ),
     NenSensorDescription(
@@ -85,27 +85,27 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="EUR/kWh",
         suggested_display_precision=4,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: sub.get("detail", {}).get("unit_price"),
     ),
     NenSensorDescription(
         key="ee_last_bill_date",
         name="Last Bill Date",
         device_class=SensorDeviceClass.DATE,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: sub.get("last_bill", {}).get("emission_date"),
     ),
     NenSensorDescription(
         key="ee_last_bill_charge_date",
         name="Last Bill Charge Date",
         device_class=SensorDeviceClass.DATE,
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: sub.get("last_bill", {}).get("charge_date"),
     ),
     NenSensorDescription(
         key="ee_last_bill_status",
         name="Last Bill Status",
-        utility="EE",
+        utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: sub.get("last_bill", {}).get("status"),
     ),
 )
@@ -118,7 +118,7 @@ GAS_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
         suggested_display_precision=2,
-        utility="GA",
+        utility=UTILITY_GAS,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("ytd"),
     ),
     NenSensorDescription(
@@ -128,7 +128,7 @@ GAS_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
         suggested_display_precision=2,
-        utility="GA",
+        utility=UTILITY_GAS,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("latest_value"),
     ),
     NenSensorDescription(
@@ -137,7 +137,7 @@ GAS_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="EUR",
         suggested_display_precision=2,
-        utility="GA",
+        utility=UTILITY_GAS,
         value_fn=lambda sub: sub.get("contract", {}).get("monthly_rate"),
     ),
     NenSensorDescription(
@@ -146,27 +146,27 @@ GAS_SENSORS: tuple[NenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement="EUR/m³",
         suggested_display_precision=4,
-        utility="GA",
+        utility=UTILITY_GAS,
         value_fn=lambda sub: sub.get("detail", {}).get("unit_price"),
     ),
     NenSensorDescription(
         key="ga_last_bill_date",
         name="Last Bill Date",
         device_class=SensorDeviceClass.DATE,
-        utility="GA",
+        utility=UTILITY_GAS,
         value_fn=lambda sub: sub.get("last_bill", {}).get("emission_date"),
     ),
     NenSensorDescription(
         key="ga_last_bill_charge_date",
         name="Last Bill Charge Date",
         device_class=SensorDeviceClass.DATE,
-        utility="GA",
+        utility=UTILITY_GAS,
         value_fn=lambda sub: sub.get("last_bill", {}).get("charge_date"),
     ),
     NenSensorDescription(
         key="ga_last_bill_status",
         name="Last Bill Status",
-        utility="GA",
+        utility=UTILITY_GAS,
         value_fn=lambda sub: sub.get("last_bill", {}).get("status"),
     ),
 )
@@ -183,8 +183,8 @@ async def async_setup_entry(
     entities: list[NenSensor] = []
     for subscription_id, sub in subscriptions.items():
         descriptions = {
-            "EE": ELECTRICITY_SENSORS,
-            "GA": GAS_SENSORS,
+            UTILITY_ELECTRICITY: ELECTRICITY_SENSORS,
+            UTILITY_GAS: GAS_SENSORS,
         }.get(sub.get("utility"), ())
         for desc in descriptions:
             entities.append(NenSensor(coordinator, entry, desc, subscription_id))
@@ -216,7 +216,9 @@ class NenSensor(CoordinatorEntity[NenDataCoordinator], SensorEntity):
         )
         self._attr_unique_id = f"{unique_prefix}_{description.key}"
 
-        utility_label = "Electricity" if description.utility == "EE" else "Gas"
+        utility_label = (
+            "Electricity" if description.utility == UTILITY_ELECTRICITY else "Gas"
+        )
         sub = coordinator.data["subscriptions"][subscription_id]
         location = sub.get("home_name") or sub.get("home_address") or sub.get("pod")
         device_name = f"NeN {utility_label}"
