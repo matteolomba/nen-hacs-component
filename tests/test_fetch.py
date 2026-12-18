@@ -105,6 +105,39 @@ def make_coordinator(client, excluded=None) -> NenDataCoordinator:
 
 
 class FetchAllTest(unittest.IsolatedAsyncioTestCase):
+    async def test_warns_when_profile_lists_an_unknown_home_context(self) -> None:
+        client = FakeClient([ACTIVE_HOME])
+
+        async def profile():
+            return {
+                "subscriptions": [
+                    {
+                        "id": "ee-current",
+                        "code": "RJ7VW",
+                        "homeContextId": "home-current",
+                    },
+                    {"id": "ee-closed", "homeContextId": "home-gone"},
+                ]
+            }
+
+        client.get_profile_details = profile
+        with self.assertLogs("custom_components.nen.coordinator", "WARNING") as logs:
+            await make_coordinator(client)._fetch_all()
+
+        self.assertTrue(any("home-gone" in line for line in logs.output))
+
+    async def test_no_warning_when_profile_home_contexts_are_known(self) -> None:
+        client = FakeClient([ACTIVE_HOME])
+
+        async def profile():
+            return {
+                "subscriptions": [{"id": "ee-current", "homeContextId": "home-current"}]
+            }
+
+        client.get_profile_details = profile
+        with self.assertNoLogs("custom_components.nen.coordinator", "WARNING"):
+            await make_coordinator(client)._fetch_all()
+
     async def test_closed_contracts_do_not_produce_subscriptions(self) -> None:
         client = FakeClient([CLOSED_HOME, ACTIVE_HOME])
 

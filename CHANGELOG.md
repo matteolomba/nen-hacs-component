@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - HTTP requests now carry an explicit timeout (30 s total, 10 s connect) and transient failures (429, 5xx, network errors) are retried with exponential backoff and jitter instead of failing immediately.
 - The ID token is refreshed from its own `exp` claim, five minutes before expiry, instead of a fixed 55-minute assumption; concurrent requests share a single Cognito login.
+- The Cognito pool and client ids are read at runtime from the site's page config, falling back to the values in `const.py` when the site cannot be read.
+- Login falls back to the site's own `CUSTOM_AUTH` flow when Cognito reports `USER_SRP_AUTH` as unavailable.
+- Requests send a browser User-Agent instead of aiohttp's default.
+- The coordinator warns when `/profile/details` lists a home context that `/profile/home-contexts` omits, so a closed supply's final bill cannot be missed silently.
 
 ### Removed
 

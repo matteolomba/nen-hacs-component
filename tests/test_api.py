@@ -15,12 +15,14 @@ import aiohttp
 
 from custom_components.nen.api import (
     _REQUEST_TIMEOUT,
+    _USER_AGENT,
     NenApiClient,
     NenApiError,
     NenAuthError,
     _expiry_from_token,
     _retry_delay,
 )
+from custom_components.nen.const import COGNITO_CLIENT_ID, COGNITO_USER_POOL_ID
 
 
 class FakeResponse:
@@ -34,6 +36,11 @@ class FakeResponse:
 
     async def json(self):
         return self._payload
+
+    async def text(self) -> str:
+        if isinstance(self._payload, str):
+            return self._payload
+        return json.dumps(self._payload)
 
     async def __aenter__(self):
         return self
@@ -78,6 +85,13 @@ def make_jwt(claims: dict) -> str:
 
 
 class EnsureTokenTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        # The site config read is covered by CognitoConfigTest; these tests
+        # are about the token lifecycle alone.
+        patcher = patch.object(NenApiClient, "_resolve_cognito_config")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     async def test_valid_token_is_reused_without_authenticating(self) -> None:
         client = make_client(FakeSession())
 
@@ -165,6 +179,79 @@ class EnsureTokenTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await client._ensure_token(), "fresh")
 
 
+class CognitoConfigTest(unittest.IsolatedAsyncioTestCase):
+    PAGE = '{"appUserPool":"eu-central-1_NEW","appUserPoolClient":"newclient"}'
+
+    @staticmethod
+    def _cognito_mock() -> MagicMock:
+        cognito = MagicMock()
+        cognito.id_token = "signed-jwt"
+        return cognito
+
+    async def test_ids_are_read_from_the_site(self) -> None:
+        session = FakeSession(FakeResponse(payload=self.PAGE))
+        client = make_client(session, token=None)
+
+        with patch("pycognito.Cognito", return_value=self._cognito_mock()) as factory:
+            await client._ensure_token()
+
+        factory.assert_called_once_with(
+            "eu-central-1_NEW", "newclient", username="user@example.com"
+        )
+        self.assertTrue(session.calls[0]["url"].endswith("/caricamento"))
+
+    async def test_fallback_when_the_page_has_no_ids(self) -> None:
+        session = FakeSession(FakeResponse(payload="<html>layout changed</html>"))
+        client = make_client(session, token=None)
+
+        with patch("pycognito.Cognito", return_value=self._cognito_mock()) as factory:
+            await client._ensure_token()
+
+        factory.assert_called_once_with(
+            COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID, username="user@example.com"
+        )
+
+    async def test_fallback_when_the_site_errors(self) -> None:
+        session = FakeSession(FakeResponse(status=500))
+        client = make_client(session, token=None)
+
+        with patch("pycognito.Cognito", return_value=self._cognito_mock()) as factory:
+            await client._ensure_token()
+
+        factory.assert_called_once_with(
+            COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID, username="user@example.com"
+        )
+
+    async def test_fallback_when_the_site_is_unreachable(self) -> None:
+        session = MagicMock()
+        session.get.side_effect = aiohttp.ClientError("boom")
+        client = make_client(session, token=None)
+
+        with patch("pycognito.Cognito", return_value=self._cognito_mock()) as factory:
+            await client._ensure_token()
+
+        factory.assert_called_once_with(
+            COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID, username="user@example.com"
+        )
+
+    async def test_config_is_read_once_per_client(self) -> None:
+        session = FakeSession(
+            FakeResponse(payload=self.PAGE), FakeResponse(payload={"ok": 1})
+        )
+        client = make_client(session, token=None)
+        cognito = self._cognito_mock()
+
+        with patch("pycognito.Cognito", return_value=cognito):
+            await client._ensure_token()
+            client._id_token = None
+            await client._ensure_token()
+            await client._request("/thing")
+
+        # One site read for two logins, plus the one API call.
+        self.assertEqual(len(session.calls), 2)
+        self.assertTrue(session.calls[0]["url"].endswith("/caricamento"))
+
+
 class AuthenticateSyncTest(unittest.TestCase):
     @staticmethod
     def _client_error(code: str):
@@ -230,6 +317,46 @@ class AuthenticateSyncTest(unittest.TestCase):
             datetime.fromtimestamp(exp, UTC) - timedelta(minutes=5),
         )
 
+    def test_user_srp_disabled_falls_back_to_custom_auth(self) -> None:
+        client = make_client(FakeSession(), token=None)
+        cognito = MagicMock()
+        cognito.authenticate.side_effect = self._client_error(
+            "InvalidParameterException"
+        )
+        idp = MagicMock()
+        idp.initiate_auth.return_value = {
+            "Session": "sess",
+            "ChallengeParameters": {"SALT": "s"},
+        }
+        idp.respond_to_auth_challenge.return_value = {
+            "AuthenticationResult": {"IdToken": make_jwt({"exp": 1234567890})}
+        }
+        srp = MagicMock()
+        srp.get_auth_params.return_value = {"USERNAME": "u", "SRP_A": "a"}
+        srp.process_challenge.return_value = {"PASSWORD_CLAIM_SIGNATURE": "sig"}
+
+        with (
+            patch("pycognito.Cognito", return_value=cognito),
+            patch("boto3.client", return_value=idp) as boto_client,
+            patch("pycognito.aws_srp.AWSSRP", return_value=srp),
+        ):
+            client._authenticate_sync()
+
+        self.assertEqual(boto_client.call_args.kwargs["region_name"], "eu-central-1")
+        idp.initiate_auth.assert_called_once_with(
+            ClientId=COGNITO_CLIENT_ID,
+            AuthFlow="CUSTOM_AUTH",
+            AuthParameters={"USERNAME": "u", "SRP_A": "a", "CHALLENGE_NAME": "SRP_A"},
+        )
+        idp.respond_to_auth_challenge.assert_called_once_with(
+            ClientId=COGNITO_CLIENT_ID,
+            ChallengeName="PASSWORD_VERIFIER",
+            Session="sess",
+            ChallengeResponses={"PASSWORD_CLAIM_SIGNATURE": "sig"},
+        )
+        self.assertIsNotNone(client._id_token)
+        self.assertIsNotNone(client._token_expiry)
+
 
 class ExpiryFromTokenTest(unittest.TestCase):
     def test_reads_exp_with_refresh_margin(self) -> None:
@@ -286,6 +413,13 @@ class RequestTest(unittest.IsolatedAsyncioTestCase):
         await client._request("/thing")
 
         self.assertIs(session.calls[0]["timeout"], _REQUEST_TIMEOUT)
+
+    async def test_browser_user_agent_is_sent(self) -> None:
+        session = FakeSession(FakeResponse(payload={}))
+
+        await make_client(session)._request("/thing")
+
+        self.assertEqual(session.calls[0]["headers"]["User-Agent"], _USER_AGENT)
 
     async def test_transient_status_is_retried(self) -> None:
         session = FakeSession(FakeResponse(status=503), FakeResponse(payload={"ok": 1}))

@@ -59,6 +59,7 @@ class NenDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 code = s.get("code")
                 if sid and code:
                     opp_codes[sid] = code
+            _warn_missing_home_contexts(profile, home_contexts)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Could not fetch profile details for opportunity codes")
 
@@ -163,6 +164,29 @@ class NenDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             result["subscriptions"][sub_id] = entry
 
         return result
+
+
+def _warn_missing_home_contexts(profile: dict, home_contexts: list[dict]) -> None:
+    """Warn about subscriptions whose home context is not listed.
+
+    /profile/details also knows closed supplies, and a closed supply still
+    gets a final bill. When its home context is absent from
+    /profile/home-contexts, that property's bills are silently never fetched.
+    """
+    known = {home.get("id") for home in home_contexts}
+    missing = sorted(
+        {
+            s["homeContextId"]
+            for s in profile.get("subscriptions", [])
+            if s.get("homeContextId") and s["homeContextId"] not in known
+        }
+    )
+    if missing:
+        _LOGGER.warning(
+            "Home contexts %s appear in /profile/details but not in "
+            "/profile/home-contexts: a closed supply's final bill may be missed",
+            missing,
+        )
 
 
 def _available_subscriptions(home_contexts: list[dict]) -> list[dict]:

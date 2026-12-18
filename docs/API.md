@@ -16,7 +16,7 @@ AWS API Gateway behind CloudFront. Responses are JSON.
 
 ## Authentication
 
-Login is AWS Cognito with the SRP flow, using the pool and client IDs in [`const.py`](../custom_components/nen/const.py). `pycognito` handles the challenge-response; the integration keeps the resulting **ID token** and refreshes it conservatively, five minutes before expiry.
+Login is AWS Cognito with the SRP flow. The pool and client IDs are read at runtime from the site's page config (`nen.it/caricamento`), with the values in [`const.py`](../custom_components/nen/const.py) as fallback; if Cognito reports `USER_SRP_AUTH` as unavailable, the integration retries with the `CUSTOM_AUTH` flow the site itself uses. `pycognito` handles the challenge-response; the integration keeps the resulting **ID token** and refreshes it conservatively, five minutes before expiry.
 
 The non-obvious part is that the ID token is sent **two different ways** depending on the endpoint:
 
