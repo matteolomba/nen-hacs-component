@@ -1,12 +1,30 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
+import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiohttp
 
 from .const import API_BASE_URL, COGNITO_CLIENT_ID, COGNITO_USER_POOL_ID
+
+# Every request is bounded: a hung socket must not stall the coordinator.
+_REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=10)
+
+# Transient failures are retried with exponential backoff and full jitter.
+# Only GETs are issued, so a retry is always safe.
+_RETRY_ATTEMPTS = 3
+_RETRY_BASE_DELAY = 1.0
+_RETRY_MAX_DELAY = 10.0
+_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+# The ID token is refreshed this long before its own exp claim.
+_TOKEN_REFRESH_MARGIN = timedelta(minutes=5)
+# Used only when the token's exp claim cannot be read.
+_TOKEN_FALLBACK_SECONDS = 3300
 
 
 class NenAuthError(Exception):
@@ -39,24 +57,38 @@ class NenApiClient:
         self._session = session
         self._id_token: str | None = None
         self._token_expiry: datetime | None = None
+        # One login at a time: concurrent requests share its result instead of
+        # each starting a Cognito round trip.
+        self._auth_lock = asyncio.Lock()
 
-    async def _ensure_token(self) -> str:
-        """Return a valid ID token, authenticating first when needed."""
+    def _valid_token(self) -> str | None:
         if (
             self._id_token
             and self._token_expiry
             and datetime.now(UTC) < self._token_expiry
         ):
             return self._id_token
-        try:
-            await asyncio.get_event_loop().run_in_executor(
-                None, self._authenticate_sync
-            )
-        except NenAuthError:
-            raise
-        except Exception as err:
-            # Reaching Cognito failed rather than being turned away by it.
-            raise NenApiError(f"Authentication unavailable: {err}") from err
+        return None
+
+    async def _ensure_token(self) -> str:
+        """Return a valid ID token, authenticating first when needed."""
+        token = self._valid_token()
+        if token:
+            return token
+        async with self._auth_lock:
+            # Another request may have refreshed the token while we waited.
+            token = self._valid_token()
+            if token:
+                return token
+            try:
+                await asyncio.get_running_loop().run_in_executor(
+                    None, self._authenticate_sync
+                )
+            except NenAuthError:
+                raise
+            except Exception as err:
+                # Reaching Cognito failed rather than being turned away by it.
+                raise NenApiError(f"Authentication unavailable: {err}") from err
         if self._id_token is None:
             raise NenAuthError("Authentication succeeded but returned no token")
         return self._id_token
@@ -74,37 +106,47 @@ class NenApiClient:
                 raise NenAuthError(f"Credentials rejected: {code}") from err
             raise
         self._id_token = u.id_token
-        # Conservative expiry: refresh 5 min before actual expiry
-        self._token_expiry = datetime.now(UTC) + timedelta(seconds=3300)
+        self._token_expiry = _expiry_from_token(u.id_token)
 
     async def _request(
         self, path: str, *, raw_auth: bool = False, params: dict | None = None
     ) -> Any:
         token = await self._ensure_token()
-        auth_value = token if raw_auth else f"Bearer {token}"
-        headers = {
-            "Authorization": auth_value,
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/javascript, */*; q=0.01",
-            "Origin": "https://nen.it",
-            "Referer": "https://nen.it/",
-        }
         url = f"{API_BASE_URL}{path}"
-        async with self._session.get(url, headers=headers, params=params) as resp:
-            if resp.status == 401:
-                # Token may have expired — force re-auth once
-                self._id_token = None
-                token = await self._ensure_token()
-                headers["Authorization"] = token if raw_auth else f"Bearer {token}"
+        reauthenticated = False
+        last_error = f"no attempt completed on {path}"
+        last_exception: Exception | None = None
+        for attempt in range(_RETRY_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(_retry_delay(attempt))
+            headers = {
+                "Authorization": token if raw_auth else f"Bearer {token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/javascript, */*; q=0.01",
+                "Origin": "https://nen.it",
+                "Referer": "https://nen.it/",
+            }
+            try:
                 async with self._session.get(
-                    url, headers=headers, params=params
-                ) as retry:
-                    if not retry.ok:
-                        raise NenApiError(f"API error {retry.status} on {path}")
-                    return await retry.json()
-            if not resp.ok:
-                raise NenApiError(f"API error {resp.status} on {path}")
-            return await resp.json()
+                    url, headers=headers, params=params, timeout=_REQUEST_TIMEOUT
+                ) as resp:
+                    if resp.status == 401 and not reauthenticated:
+                        # Token may have expired: force re-auth once
+                        reauthenticated = True
+                        last_error = f"API error 401 on {path}"
+                        self._id_token = None
+                        token = await self._ensure_token()
+                        continue
+                    if resp.status in _RETRY_STATUSES:
+                        last_error = f"API error {resp.status} on {path}"
+                        continue
+                    if not resp.ok:
+                        raise NenApiError(f"API error {resp.status} on {path}")
+                    return await resp.json()
+            except (TimeoutError, aiohttp.ClientError) as err:
+                last_error = f"{type(err).__name__} on {path}: {err}"
+                last_exception = err
+        raise NenApiError(last_error) from last_exception
 
     async def validate_credentials(self) -> bool:
         try:
@@ -153,3 +195,25 @@ class NenApiClient:
             f"/bills/details/{home_context_id}",
             raw_auth=True,
         )
+
+
+def _retry_delay(attempt: int) -> float:
+    """Exponential backoff with full jitter for the given retry attempt."""
+    delay = min(_RETRY_BASE_DELAY * 2 ** (attempt - 1), _RETRY_MAX_DELAY)
+    return random.uniform(0, delay)
+
+
+def _expiry_from_token(id_token: str) -> datetime:
+    """Return when the token should be refreshed, from its own exp claim.
+
+    Only the claims are read: the token comes straight from Cognito, so its
+    signature needs no verification here. An unreadable token falls back to a
+    fixed conservative lifetime.
+    """
+    try:
+        payload = id_token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload))
+        return datetime.fromtimestamp(float(claims["exp"]), UTC) - _TOKEN_REFRESH_MARGIN
+    except (IndexError, KeyError, TypeError, ValueError, OverflowError):
+        return datetime.now(UTC) + timedelta(seconds=_TOKEN_FALLBACK_SECONDS)

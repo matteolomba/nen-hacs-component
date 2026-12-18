@@ -3,13 +3,24 @@
 No network: the aiohttp session and pycognito are both replaced.
 """
 
+import asyncio
+import base64
+import json
+import threading
 import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import aiohttp
 
-from custom_components.nen.api import NenApiClient, NenApiError, NenAuthError
+from custom_components.nen.api import (
+    _REQUEST_TIMEOUT,
+    NenApiClient,
+    NenApiError,
+    NenAuthError,
+    _expiry_from_token,
+    _retry_delay,
+)
 
 
 class FakeResponse:
@@ -38,9 +49,14 @@ class FakeSession:
         self.responses = list(responses)
         self.calls: list[dict] = []
 
-    def get(self, url, headers=None, params=None):
+    def get(self, url, headers=None, params=None, timeout=None):
         self.calls.append(
-            {"url": url, "headers": dict(headers or {}), "params": params}
+            {
+                "url": url,
+                "headers": dict(headers or {}),
+                "params": params,
+                "timeout": timeout,
+            }
         )
         return self.responses.pop(0)
 
@@ -51,6 +67,14 @@ def make_client(session, token: str | None = "tok") -> NenApiClient:
         client._id_token = token
         client._token_expiry = datetime.now(UTC) + timedelta(hours=1)
     return client
+
+
+def make_jwt(claims: dict) -> str:
+    def segment(value: dict) -> str:
+        raw = json.dumps(value).encode()
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    return f"{segment({'alg': 'none'})}.{segment(claims)}.signature"
 
 
 class EnsureTokenTest(unittest.IsolatedAsyncioTestCase):
@@ -107,6 +131,39 @@ class EnsureTokenTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(client, "_ensure_token", side_effect=NenAuthError("bad")):
             self.assertFalse(await client.validate_credentials())
 
+    async def test_concurrent_requests_authenticate_once(self) -> None:
+        client = make_client(FakeSession(), token=None)
+        calls: list[int] = []
+        release = threading.Event()
+
+        def reauthenticate() -> None:
+            calls.append(1)
+            release.wait(timeout=5)
+            client._id_token = "fresh"
+            client._token_expiry = datetime.now(UTC) + timedelta(hours=1)
+
+        with patch.object(client, "_authenticate_sync", side_effect=reauthenticate):
+            first = asyncio.create_task(client._ensure_token())
+            await asyncio.sleep(0)
+            second = asyncio.create_task(client._ensure_token())
+            await asyncio.sleep(0)
+            release.set()
+            results = await asyncio.gather(first, second)
+
+        self.assertEqual(results, ["fresh", "fresh"])
+        self.assertEqual(len(calls), 1)
+
+    async def test_get_event_loop_is_not_used(self) -> None:
+        """get_event_loop is deprecated and removed in future Pythons."""
+        client = make_client(FakeSession(), token=None)
+
+        def reauthenticate() -> None:
+            client._id_token = "fresh"
+
+        with patch.object(client, "_authenticate_sync", side_effect=reauthenticate):
+            with patch("asyncio.get_event_loop", side_effect=RuntimeError("no loop")):
+                self.assertEqual(await client._ensure_token(), "fresh")
+
 
 class AuthenticateSyncTest(unittest.TestCase):
     @staticmethod
@@ -159,8 +216,43 @@ class AuthenticateSyncTest(unittest.TestCase):
         self.assertIsNotNone(client._token_expiry)
         self.assertGreater(client._token_expiry, datetime.now(UTC))
 
+    def test_expiry_comes_from_the_token_exp_claim(self) -> None:
+        client = make_client(FakeSession(), token=None)
+        exp = int((datetime.now(UTC) + timedelta(hours=1)).timestamp())
+        cognito = MagicMock()
+        cognito.id_token = make_jwt({"exp": exp})
+
+        with patch("pycognito.Cognito", return_value=cognito):
+            client._authenticate_sync()
+
+        self.assertEqual(
+            client._token_expiry,
+            datetime.fromtimestamp(exp, UTC) - timedelta(minutes=5),
+        )
+
+
+class ExpiryFromTokenTest(unittest.TestCase):
+    def test_reads_exp_with_refresh_margin(self) -> None:
+        exp = int((datetime.now(UTC) + timedelta(hours=1)).timestamp())
+
+        self.assertEqual(
+            _expiry_from_token(make_jwt({"exp": exp})),
+            datetime.fromtimestamp(exp, UTC) - timedelta(minutes=5),
+        )
+
+    def test_unreadable_tokens_fall_back_to_a_fixed_lifetime(self) -> None:
+        lower_bound = datetime.now(UTC) + timedelta(seconds=3299)
+        for token in ("signed-jwt", "a.b", "a.!!!.c", make_jwt({"sub": "no-exp"})):
+            with self.subTest(token=token):
+                self.assertGreater(_expiry_from_token(token), lower_bound)
+
 
 class RequestTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        patcher = patch("custom_components.nen.api._RETRY_BASE_DELAY", 0.0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     async def test_bearer_prefix_is_used_by_default(self) -> None:
         session = FakeSession(FakeResponse(payload={"ok": True}))
         client = make_client(session)
@@ -182,10 +274,39 @@ class RequestTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.calls[0]["params"], {"a": "b"})
 
     async def test_error_status_raises(self) -> None:
-        client = make_client(FakeSession(FakeResponse(status=500)))
+        client = make_client(FakeSession(FakeResponse(status=400)))
 
         with self.assertRaises(NenApiError):
             await client._request("/thing")
+
+    async def test_timeout_is_passed_to_every_request(self) -> None:
+        session = FakeSession(FakeResponse(payload={}))
+        client = make_client(session)
+
+        await client._request("/thing")
+
+        self.assertIs(session.calls[0]["timeout"], _REQUEST_TIMEOUT)
+
+    async def test_transient_status_is_retried(self) -> None:
+        session = FakeSession(FakeResponse(status=503), FakeResponse(payload={"ok": 1}))
+        client = make_client(session)
+
+        self.assertEqual(await client._request("/thing"), {"ok": 1})
+        self.assertEqual(len(session.calls), 2)
+
+    async def test_rate_limit_is_retried(self) -> None:
+        session = FakeSession(FakeResponse(status=429), FakeResponse(payload={"ok": 1}))
+
+        self.assertEqual(await make_client(session)._request("/thing"), {"ok": 1})
+
+    async def test_retries_are_bounded(self) -> None:
+        session = FakeSession(*[FakeResponse(status=500)] * 3)
+        client = make_client(session)
+
+        with self.assertRaises(NenApiError):
+            await client._request("/thing")
+
+        self.assertEqual(len(session.calls), 3)
 
     async def test_401_reauthenticates_and_retries_once(self) -> None:
         session = FakeSession(
@@ -265,13 +386,31 @@ class EndpointTest(unittest.IsolatedAsyncioTestCase):
 
 
 class ClientErrorTest(unittest.IsolatedAsyncioTestCase):
-    async def test_transport_errors_propagate(self) -> None:
+    def setUp(self) -> None:
+        patcher = patch("custom_components.nen.api._RETRY_BASE_DELAY", 0.0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def test_transport_errors_are_retried_then_wrapped(self) -> None:
         session = MagicMock()
         session.get.side_effect = aiohttp.ClientError("boom")
         client = make_client(session)
 
-        with self.assertRaises(aiohttp.ClientError):
+        with self.assertRaises(NenApiError) as caught:
             await client._request("/thing")
+
+        self.assertIsInstance(caught.exception.__cause__, aiohttp.ClientError)
+        self.assertEqual(session.get.call_count, 3)
+
+
+class RetryDelayTest(unittest.TestCase):
+    def test_backoff_grows_exponentially_and_caps(self) -> None:
+        with patch(
+            "custom_components.nen.api.random.uniform", side_effect=lambda a, b: b
+        ):
+            delays = [_retry_delay(attempt) for attempt in range(1, 7)]
+
+        self.assertEqual(delays, [1.0, 2.0, 4.0, 8.0, 10.0, 10.0])
 
 
 if __name__ == "__main__":

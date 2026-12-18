@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- HTTP requests now carry an explicit timeout (30 s total, 10 s connect) and transient failures (429, 5xx, network errors) are retried with exponential backoff and jitter instead of failing immediately.
+- The ID token is refreshed from its own `exp` claim, five minutes before expiry, instead of a fixed 55-minute assumption; concurrent requests share a single Cognito login.
+
 ### Removed
 
 - The `/invoices` call. Its result was never read by anything, so it cost one request per refresh and produced nothing. The endpoint stays documented in `docs/API.md`.
