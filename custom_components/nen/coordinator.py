@@ -291,6 +291,7 @@ def _parse_consumptions(data: dict) -> dict:
 
     # Daily 2G smart meter readings: consumptions.g2.data[].{period, value, isMissing}
     daily: list[dict] = data.get("consumptions", {}).get("g2", {}).get("data", [])
+    past_months: list[dict] = data.get("consumptions", {}).get("pastMonths", [])
     latest_value = None
     latest_date = None
     # Walk backwards to find last non-missing, non-zero 2G entry
@@ -304,7 +305,6 @@ def _parse_consumptions(data: dict) -> dict:
 
     # Fallback for non-2G meters: use latest month from pastMonths
     if latest_value is None:
-        past_months: list[dict] = data.get("consumptions", {}).get("pastMonths", [])
         for month in reversed(past_months):
             v = _safe_float(
                 month.get("realConsumption") or month.get("estimatedConsumption")
@@ -325,7 +325,39 @@ def _parse_consumptions(data: dict) -> dict:
         "daily": daily,
         "latest_value": latest_value,
         "latest_date": latest_date,
+        "previous_month": _previous_month_consumption(past_months, daily),
     }
+
+
+def _previous_month_consumption(
+    past_months: list[dict], daily: list[dict]
+) -> float | None:
+    """Consumption of the last complete calendar month.
+
+    pastMonths is NeN's own monthly aggregate, so it wins when present. The
+    daily series is summed only when no day of that month is missing or
+    partial, because a gap would silently undercount.
+    """
+    month = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    for entry in past_months:
+        if str(entry.get("period", "")).startswith(month):
+            value = _safe_float(
+                entry.get("realConsumption") or entry.get("estimatedConsumption")
+            )
+            if value is not None:
+                return round(value, 2)
+    total = 0.0
+    seen = False
+    for entry in daily:
+        if not str(entry.get("period", "")).startswith(month):
+            continue
+        if entry.get("isMissing") or entry.get("isPartial"):
+            return None
+        value = _safe_float(entry.get("value"))
+        if value is not None:
+            total += value
+            seen = True
+    return round(total, 2) if seen else None
 
 
 def _parse_date(value: str | None) -> date | None:

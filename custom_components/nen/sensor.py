@@ -31,7 +31,7 @@ class NenSensorDescription(SensorEntityDescription):
 ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
     NenSensorDescription(
         key="ee_consumption_ytd",
-        name="Consumption YTD",
+        name="Monthly Consumption",
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
@@ -69,6 +69,16 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         suggested_display_precision=2,
         utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("latest_value"),
+    ),
+    NenSensorDescription(
+        key="ee_previous_month",
+        name="Previous Month Consumption",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        utility=UTILITY_ELECTRICITY,
+        value_fn=lambda sub: (sub.get("consumptions") or {}).get("previous_month"),
     ),
     NenSensorDescription(
         key="ee_monthly_rate",
@@ -113,7 +123,7 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
 GAS_SENSORS: tuple[NenSensorDescription, ...] = (
     NenSensorDescription(
         key="ga_consumption_ytd",
-        name="Consumption YTD",
+        name="Monthly Consumption",
         device_class=SensorDeviceClass.GAS,
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
@@ -130,6 +140,16 @@ GAS_SENSORS: tuple[NenSensorDescription, ...] = (
         suggested_display_precision=2,
         utility=UTILITY_GAS,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("latest_value"),
+    ),
+    NenSensorDescription(
+        key="ga_previous_month",
+        name="Previous Month Consumption",
+        device_class=SensorDeviceClass.GAS,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
+        suggested_display_precision=2,
+        utility=UTILITY_GAS,
+        value_fn=lambda sub: (sub.get("consumptions") or {}).get("previous_month"),
     ),
     NenSensorDescription(
         key="ga_monthly_rate",

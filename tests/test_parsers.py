@@ -6,6 +6,7 @@ Italian decimal notation used for prices.
 
 import unittest
 from datetime import date
+from unittest.mock import patch
 
 from custom_components.nen.coordinator import (
     _parse_bill,
@@ -15,6 +16,71 @@ from custom_components.nen.coordinator import (
     _parse_detail,
     _safe_float,
 )
+
+
+class PreviousMonthConsumptionTest(unittest.TestCase):
+    @staticmethod
+    def _parse(today: date, **consumptions: dict) -> dict:
+        with patch("custom_components.nen.coordinator.date") as fake_date:
+            fake_date.today.return_value = today
+            return _parse_consumptions({"consumptions": consumptions})
+
+    def test_past_months_aggregate_wins(self) -> None:
+        parsed = self._parse(
+            date(2026, 5, 15),
+            pastMonths=[{"period": "2026-04", "realConsumption": 42.5}],
+            g2={"data": [{"period": "2026-04-21T00:00:00.000+00:00", "value": 7.0}]},
+        )
+
+        self.assertEqual(parsed["previous_month"], 42.5)
+
+    def test_daily_series_is_summed_when_no_aggregate(self) -> None:
+        parsed = self._parse(
+            date(2026, 5, 15),
+            g2={
+                "data": [
+                    {"period": "2026-03-31T00:00:00.000+00:00", "value": 1.0},
+                    {"period": "2026-04-01T00:00:00.000+00:00", "value": 7.1},
+                    {"period": "2026-04-02T00:00:00.000+00:00", "value": 8.306},
+                ]
+            },
+        )
+
+        self.assertEqual(parsed["previous_month"], 15.41)
+
+    def test_a_missing_day_makes_the_daily_sum_unreliable(self) -> None:
+        parsed = self._parse(
+            date(2026, 5, 15),
+            g2={
+                "data": [
+                    {"period": "2026-04-01T00:00:00.000+00:00", "value": 7.1},
+                    {
+                        "period": "2026-04-02T00:00:00.000+00:00",
+                        "value": 9.9,
+                        "isMissing": True,
+                    },
+                ]
+            },
+        )
+
+        self.assertIsNone(parsed["previous_month"])
+
+    def test_unusable_entries_are_skipped(self) -> None:
+        parsed = self._parse(
+            date(2026, 5, 15),
+            pastMonths=[{"period": "2026-04"}],
+            g2={
+                "data": [
+                    {"period": "2026-04-01T00:00:00.000+00:00"},
+                    {"period": "2026-04-02T00:00:00.000+00:00", "value": 5.0},
+                ]
+            },
+        )
+
+        self.assertEqual(parsed["previous_month"], 5.0)
+
+    def test_no_data_leaves_it_unset(self) -> None:
+        self.assertIsNone(self._parse(date(2026, 5, 15))["previous_month"])
 
 
 class SafeFloatTest(unittest.TestCase):

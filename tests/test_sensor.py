@@ -106,6 +106,7 @@ class ValueFunctionTest(unittest.TestCase):
                 "ee_consumption_cap": 2630.0,
                 "ee_consumption_cap_usage": 61.5,
                 "ee_consumption_latest": 8.306,
+                "ee_previous_month": None,
                 "ee_monthly_rate": 99.0,
                 "ee_unit_price": 0.13943,
                 "ee_last_bill_date": date(2026, 4, 1),
@@ -296,6 +297,14 @@ class TranslationTest(unittest.TestCase):
             for key in keys:
                 with self.subTest(file=relative, key=key):
                     self.assertIn(key, devices)
+
+
+class PreviousMonthSensorTest(unittest.TestCase):
+    def test_gas_value_comes_from_the_consumptions(self) -> None:
+        sub = {**GAS_SUB, "consumptions": {"previous_month": 3.2}}
+        sensor = build(by_key(GAS_SENSORS, "ga_previous_month"), "ga-1", {"ga-1": sub})
+
+        self.assertEqual(sensor.native_value, 3.2)
 
 
 class NativeValueTest(unittest.TestCase):

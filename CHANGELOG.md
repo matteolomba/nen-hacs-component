@@ -4,11 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-19
 
 ### Added
 
 - Italian and English translations for the sensor and device names, through Home Assistant's entity and device translation keys.
+- A previous-month consumption sensor for electricity and gas, computed from NeN's monthly aggregate or the daily series.
+
+### Changed
+
+- The "Consumption YTD" sensors are now labelled "Monthly Consumption": the API value resets at the start of each month.
 
 ## [1.3.0] - 2026-12-18
 
@@ -73,6 +78,7 @@ First tagged release. Everything below is what the integration ships with, not a
 - These sensors expose account-level totals and are not suitable as primary sources for the Home Assistant Energy Dashboard. See the README for details.
 - Requires Home Assistant 2026.4.4 or later, enforced through `hacs.json`.
 
+[1.4.0]: https://github.com/matteolomba/nen-hacs-component/releases/tag/v1.4.0
 [1.3.0]: https://github.com/matteolomba/nen-hacs-component/releases/tag/v1.3.0
 [1.2.0]: https://github.com/abonforti/nen-hacs-component/releases/tag/v1.2.0
 [1.1.0]: https://github.com/abonforti/nen-hacs-component/releases/tag/v1.1.0
