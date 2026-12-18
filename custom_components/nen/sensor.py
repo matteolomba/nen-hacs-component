@@ -205,6 +205,9 @@ class NenSensor(CoordinatorEntity[NenDataCoordinator], SensorEntity):
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
+        # The description's key doubles as its translation key: strings.json
+        # holds the localised names under entity.sensor.<key>.
+        self._attr_translation_key = description.key
         self._subscription_id = subscription_id
 
         legacy_ids = coordinator.data.get("legacy_subscription_ids", {})
@@ -216,27 +219,23 @@ class NenSensor(CoordinatorEntity[NenDataCoordinator], SensorEntity):
         )
         self._attr_unique_id = f"{unique_prefix}_{description.key}"
 
-        utility_label = (
-            "Electricity" if description.utility == UTILITY_ELECTRICITY else "Gas"
+        utility_key = (
+            "electricity" if description.utility == UTILITY_ELECTRICITY else "gas"
         )
         sub = coordinator.data["subscriptions"][subscription_id]
         location = sub.get("home_name") or sub.get("home_address") or sub.get("pod")
-        device_name = f"NeN {utility_label}"
-        if (
-            len(
-                [
-                    item
-                    for item in coordinator.data["subscriptions"].values()
-                    if item.get("utility") == description.utility
-                ]
-            )
-            > 1
-            and location
-        ):
-            device_name = f"{device_name} - {location}"
+        same_utility = [
+            item
+            for item in coordinator.data["subscriptions"].values()
+            if item.get("utility") == description.utility
+        ]
+        with_location = len(same_utility) > 1 and location
+        device_key = f"{utility_key}_with_location" if with_location else utility_key
+        placeholders = {"location": location} if with_location else None
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry.entry_id}_{device_suffix}")},
-            name=device_name,
+            translation_key=device_key,
+            translation_placeholders=placeholders,
             configuration_url="https://nen.it",
         )
 

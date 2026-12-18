@@ -39,5 +39,31 @@
     "abort": {
       "no_subscriptions": "No contracts were found on this account."
     }
+  },
+  "entity": {
+    "sensor": {
+      "ee_consumption_ytd": { "name": "Consumption YTD" },
+      "ee_consumption_cap": { "name": "Annual Cap" },
+      "ee_consumption_cap_usage": { "name": "Annual Cap Usage" },
+      "ee_consumption_latest": { "name": "Last Day Consumption" },
+      "ee_monthly_rate": { "name": "Monthly Rate" },
+      "ee_unit_price": { "name": "Unit Price" },
+      "ee_last_bill_date": { "name": "Last Bill Date" },
+      "ee_last_bill_charge_date": { "name": "Last Bill Charge Date" },
+      "ee_last_bill_status": { "name": "Last Bill Status" },
+      "ga_consumption_ytd": { "name": "Consumption YTD" },
+      "ga_consumption_latest": { "name": "Last Month Consumption" },
+      "ga_monthly_rate": { "name": "Monthly Rate" },
+      "ga_unit_price": { "name": "Unit Price" },
+      "ga_last_bill_date": { "name": "Last Bill Date" },
+      "ga_last_bill_charge_date": { "name": "Last Bill Charge Date" },
+      "ga_last_bill_status": { "name": "Last Bill Status" }
+    }
+  },
+  "device": {
+    "electricity": { "name": "NeN Electricity" },
+    "gas": { "name": "NeN Gas" },
+    "electricity_with_location": { "name": "NeN Electricity - {location}" },
+    "gas_with_location": { "name": "NeN Gas - {location}" }
   }
 }

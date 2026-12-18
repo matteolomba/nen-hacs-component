@@ -39,5 +39,31 @@
     "abort": {
       "no_subscriptions": "Nessun contratto trovato su questo account."
     }
+  },
+  "entity": {
+    "sensor": {
+      "ee_consumption_ytd": { "name": "Consumo da inizio anno" },
+      "ee_consumption_cap": { "name": "Tetto annuo" },
+      "ee_consumption_cap_usage": { "name": "Uso del tetto annuo" },
+      "ee_consumption_latest": { "name": "Consumo ultimo giorno" },
+      "ee_monthly_rate": { "name": "Rata mensile" },
+      "ee_unit_price": { "name": "Prezzo unitario" },
+      "ee_last_bill_date": { "name": "Data ultima fattura" },
+      "ee_last_bill_charge_date": { "name": "Data addebito ultima fattura" },
+      "ee_last_bill_status": { "name": "Stato ultima fattura" },
+      "ga_consumption_ytd": { "name": "Consumo da inizio anno" },
+      "ga_consumption_latest": { "name": "Consumo ultimo mese" },
+      "ga_monthly_rate": { "name": "Rata mensile" },
+      "ga_unit_price": { "name": "Prezzo unitario" },
+      "ga_last_bill_date": { "name": "Data ultima fattura" },
+      "ga_last_bill_charge_date": { "name": "Data addebito ultima fattura" },
+      "ga_last_bill_status": { "name": "Stato ultima fattura" }
+    }
+  },
+  "device": {
+    "electricity": { "name": "NeN Luce" },
+    "gas": { "name": "NeN Gas" },
+    "electricity_with_location": { "name": "NeN Luce - {location}" },
+    "gas_with_location": { "name": "NeN Gas - {location}" }
   }
 }

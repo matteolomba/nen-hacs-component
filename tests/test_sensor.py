@@ -5,8 +5,10 @@ object, so the entities are built directly rather than through a running
 Home Assistant.
 """
 
+import json
 import unittest
 from datetime import date
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from custom_components.nen.const import DOMAIN
@@ -190,7 +192,8 @@ class DeviceNameTest(unittest.TestCase):
             {"ee-1": ELECTRICITY_SUB, "ga-1": GAS_SUB},
         )
 
-        self.assertEqual(sensor.device_info["name"], "NeN Electricity")
+        self.assertEqual(sensor.device_info["translation_key"], "electricity")
+        self.assertIsNone(sensor.device_info["translation_placeholders"])
 
     def test_two_devices_of_one_utility_are_disambiguated(self) -> None:
         second = {**ELECTRICITY_SUB, "id": "ee-2", "home_name": "Old flat"}
@@ -200,7 +203,12 @@ class DeviceNameTest(unittest.TestCase):
             {"ee-1": ELECTRICITY_SUB, "ee-2": second},
         )
 
-        self.assertEqual(sensor.device_info["name"], "NeN Electricity - Old flat")
+        self.assertEqual(
+            sensor.device_info["translation_key"], "electricity_with_location"
+        )
+        self.assertEqual(
+            sensor.device_info["translation_placeholders"], {"location": "Old flat"}
+        )
 
     def test_location_falls_back_to_address_then_pod(self) -> None:
         no_name = {**ELECTRICITY_SUB, "id": "ee-2", "home_name": None}
@@ -209,7 +217,10 @@ class DeviceNameTest(unittest.TestCase):
             "ee-2",
             {"ee-1": ELECTRICITY_SUB, "ee-2": no_name},
         )
-        self.assertEqual(sensor.device_info["name"], "NeN Electricity - Via Nuova 3C")
+        self.assertEqual(
+            sensor.device_info["translation_placeholders"],
+            {"location": "Via Nuova 3C"},
+        )
 
         pod_only = {**no_name, "home_address": None}
         sensor = build(
@@ -217,7 +228,10 @@ class DeviceNameTest(unittest.TestCase):
             "ee-2",
             {"ee-1": ELECTRICITY_SUB, "ee-2": pod_only},
         )
-        self.assertEqual(sensor.device_info["name"], "NeN Electricity - IT000E000001")
+        self.assertEqual(
+            sensor.device_info["translation_placeholders"],
+            {"location": "IT000E000001"},
+        )
 
     def test_no_location_leaves_the_name_bare(self) -> None:
         anonymous = {
@@ -233,14 +247,55 @@ class DeviceNameTest(unittest.TestCase):
             {"ee-1": ELECTRICITY_SUB, "ee-2": anonymous},
         )
 
-        self.assertEqual(sensor.device_info["name"], "NeN Electricity")
+        self.assertEqual(sensor.device_info["translation_key"], "electricity")
+        self.assertIsNone(sensor.device_info["translation_placeholders"])
 
     def test_gas_device_is_labelled_gas(self) -> None:
         sensor = build(
             by_key(GAS_SENSORS, "ga_monthly_rate"), "ga-1", {"ga-1": GAS_SUB}
         )
 
-        self.assertEqual(sensor.device_info["name"], "NeN Gas")
+        self.assertEqual(sensor.device_info["translation_key"], "gas")
+
+
+class TranslationTest(unittest.TestCase):
+    ROOT = Path(__file__).parent.parent / "custom_components" / "nen"
+
+    def _json(self, relative: str) -> dict:
+        return json.loads((self.ROOT / relative).read_text(encoding="utf-8"))
+
+    def test_entity_translation_key_matches_the_description(self) -> None:
+        sensor = build(
+            by_key(ELECTRICITY_SENSORS, "ee_monthly_rate"),
+            "ee-1",
+            {"ee-1": ELECTRICITY_SUB},
+        )
+
+        self.assertEqual(sensor.translation_key, "ee_monthly_rate")
+
+    def test_every_sensor_key_is_translated_everywhere(self) -> None:
+        keys = [d.key for d in (*ELECTRICITY_SENSORS, *GAS_SENSORS)]
+        for relative in (
+            "strings.json",
+            "translations/en.json",
+            "translations/it.json",
+        ):
+            names = self._json(relative)["entity"]["sensor"]
+            for key in keys:
+                with self.subTest(file=relative, key=key):
+                    self.assertIn(key, names)
+
+    def test_every_device_key_is_translated_everywhere(self) -> None:
+        keys = ("electricity", "gas", "electricity_with_location", "gas_with_location")
+        for relative in (
+            "strings.json",
+            "translations/en.json",
+            "translations/it.json",
+        ):
+            devices = self._json(relative)["device"]
+            for key in keys:
+                with self.subTest(file=relative, key=key):
+                    self.assertIn(key, devices)
 
 
 class NativeValueTest(unittest.TestCase):
