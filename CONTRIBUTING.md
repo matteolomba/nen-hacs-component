@@ -3,7 +3,7 @@
 ## Getting started
 
 ```bash
-git clone https://github.com/abonforti/nen-hacs-component
+git clone https://github.com/matteolomba/nen-hacs-component
 cd nen-hacs-component
 pip install -r requirements-dev.txt
 ```

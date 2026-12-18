@@ -8,7 +8,7 @@ Only the latest release receives security fixes.
 
 **Do not open a public issue for security vulnerabilities.**
 
-Use the [Private Vulnerability reporting](https://github.com/abonforti/nen-hacs-component/security/advisories/new).
+Use the [Private Vulnerability reporting](https://github.com/matteolomba/nen-hacs-component/security/advisories/new).
 
 Include:
 - Description of the vulnerability

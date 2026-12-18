@@ -36,7 +36,7 @@ This integration polls NeN's API every 6 hours and exposes sensors for electrici
 
 Requires HACS to be installed already.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=abonforti&repository=nen-hacs-component&category=integration)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=matteolomba&repository=nen-hacs-component&category=integration)
 
 Then click **Download**, and restart Home Assistant.
 
@@ -44,7 +44,7 @@ Or add it by hand, if the button above does not reach your instance:
 
 1. Open the **HACS** panel in Home Assistant
 2. Click the **⋮** menu (top right) → **Custom repositories**
-3. Add repository URL: `https://github.com/abonforti/nen-hacs-component`
+3. Add repository URL: `https://github.com/matteolomba/nen-hacs-component`
 4. Select type **Integration** and click **Add**
 5. Search HACS for "NeN Energy", open it and click **Download**
 6. Restart Home Assistant
