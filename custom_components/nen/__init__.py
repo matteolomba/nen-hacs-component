@@ -12,7 +12,7 @@ from .const import CONF_EXCLUDED, CONF_PASSWORD, CONF_USERNAME, DOMAIN
 from .coordinator import NenDataCoordinator
 from .models import subscription_identity
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

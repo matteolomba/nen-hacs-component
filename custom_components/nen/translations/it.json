@@ -69,5 +69,8 @@
     "gas": { "name": "NeN Gas" },
     "electricity_with_location": { "name": "NeN Luce - {location}" },
     "gas_with_location": { "name": "NeN Gas - {location}" }
+  },
+  "button": {
+    "refresh": { "name": "Aggiorna dati" }
   }
 }
