@@ -49,6 +49,7 @@
       "ee_previous_month": { "name": "Consumo mese precedente" },
       "ee_monthly_rate": { "name": "Rata mensile" },
       "ee_unit_price": { "name": "Prezzo unitario" },
+      "ee_effective_unit_cost": { "name": "Costo unitario effettivo" },
       "ee_last_bill_date": { "name": "Data ultima fattura" },
       "ee_last_bill_charge_date": { "name": "Data addebito ultima fattura" },
       "ee_last_bill_status": { "name": "Stato ultima fattura" },
@@ -57,6 +58,7 @@
       "ga_previous_month": { "name": "Consumo mese precedente" },
       "ga_monthly_rate": { "name": "Rata mensile" },
       "ga_unit_price": { "name": "Prezzo unitario" },
+      "ga_effective_unit_cost": { "name": "Costo unitario effettivo" },
       "ga_last_bill_date": { "name": "Data ultima fattura" },
       "ga_last_bill_charge_date": { "name": "Data addebito ultima fattura" },
       "ga_last_bill_status": { "name": "Stato ultima fattura" }

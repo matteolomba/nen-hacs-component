@@ -109,6 +109,7 @@ class ValueFunctionTest(unittest.TestCase):
                 "ee_previous_month": None,
                 "ee_monthly_rate": 99.0,
                 "ee_unit_price": 0.13943,
+                "ee_effective_unit_cost": None,
                 "ee_last_bill_date": date(2026, 4, 1),
                 "ee_last_bill_charge_date": date(2026, 4, 15),
                 "ee_last_bill_status": "PAY_OK",
@@ -305,6 +306,41 @@ class PreviousMonthSensorTest(unittest.TestCase):
         sensor = build(by_key(GAS_SENSORS, "ga_previous_month"), "ga-1", {"ga-1": sub})
 
         self.assertEqual(sensor.native_value, 3.2)
+
+
+class EffectiveUnitCostTest(unittest.TestCase):
+    def test_rate_is_divided_by_the_previous_month(self) -> None:
+        sub = {
+            **ELECTRICITY_SUB,
+            "contract": {"monthly_rate": 90.0},
+            "consumptions": {"previous_month": 300.0},
+        }
+        sensor = build(
+            by_key(ELECTRICITY_SENSORS, "ee_effective_unit_cost"),
+            "ee-1",
+            {"ee-1": sub},
+        )
+
+        self.assertEqual(sensor.native_value, 0.3)
+        self.assertEqual(sensor.extra_state_attributes["monthly_rate"], 90.0)
+        self.assertEqual(
+            sensor.extra_state_attributes["previous_month_consumption"], 300.0
+        )
+
+    def test_unset_without_a_usable_consumption(self) -> None:
+        for consumption in (None, 0.0):
+            with self.subTest(consumption=consumption):
+                sub = {
+                    **ELECTRICITY_SUB,
+                    "consumptions": {"previous_month": consumption},
+                }
+                sensor = build(
+                    by_key(ELECTRICITY_SENSORS, "ee_effective_unit_cost"),
+                    "ee-1",
+                    {"ee-1": sub},
+                )
+
+                self.assertIsNone(sensor.native_value)
 
 
 class NativeValueTest(unittest.TestCase):

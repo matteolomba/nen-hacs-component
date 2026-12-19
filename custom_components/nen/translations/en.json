@@ -49,6 +49,7 @@
       "ee_previous_month": { "name": "Previous Month Consumption" },
       "ee_monthly_rate": { "name": "Monthly Rate" },
       "ee_unit_price": { "name": "Unit Price" },
+      "ee_effective_unit_cost": { "name": "Effective Unit Cost" },
       "ee_last_bill_date": { "name": "Last Bill Date" },
       "ee_last_bill_charge_date": { "name": "Last Bill Charge Date" },
       "ee_last_bill_status": { "name": "Last Bill Status" },
@@ -57,6 +58,7 @@
       "ga_previous_month": { "name": "Previous Month Consumption" },
       "ga_monthly_rate": { "name": "Monthly Rate" },
       "ga_unit_price": { "name": "Unit Price" },
+      "ga_effective_unit_cost": { "name": "Effective Unit Cost" },
       "ga_last_bill_date": { "name": "Last Bill Date" },
       "ga_last_bill_charge_date": { "name": "Last Bill Charge Date" },
       "ga_last_bill_status": { "name": "Last Bill Status" }

@@ -28,6 +28,19 @@ class NenSensorDescription(SensorEntityDescription):
     utility: str = UTILITY_ELECTRICITY  # UTILITY_ELECTRICITY or UTILITY_GAS
 
 
+def _effective_unit_cost(sub: dict) -> float | None:
+    """Monthly rate divided by the previous month's consumption.
+
+    A rough all-in price per unit: it uses the rate actually charged, so it
+    includes the fixed quota spread over the consumption.
+    """
+    rate = (sub.get("contract") or {}).get("monthly_rate")
+    consumption = (sub.get("consumptions") or {}).get("previous_month")
+    if rate is None or not consumption:
+        return None
+    return round(rate / consumption, 4)
+
+
 ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
     NenSensorDescription(
         key="ee_consumption_ytd",
@@ -99,6 +112,15 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         value_fn=lambda sub: sub.get("detail", {}).get("unit_price"),
     ),
     NenSensorDescription(
+        key="ee_effective_unit_cost",
+        name="Effective Unit Cost",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="EUR/kWh",
+        suggested_display_precision=4,
+        utility=UTILITY_ELECTRICITY,
+        value_fn=_effective_unit_cost,
+    ),
+    NenSensorDescription(
         key="ee_last_bill_date",
         name="Last Bill Date",
         device_class=SensorDeviceClass.DATE,
@@ -168,6 +190,15 @@ GAS_SENSORS: tuple[NenSensorDescription, ...] = (
         suggested_display_precision=4,
         utility=UTILITY_GAS,
         value_fn=lambda sub: sub.get("detail", {}).get("unit_price"),
+    ),
+    NenSensorDescription(
+        key="ga_effective_unit_cost",
+        name="Effective Unit Cost",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="EUR/m³",
+        suggested_display_precision=4,
+        utility=UTILITY_GAS,
+        value_fn=_effective_unit_cost,
     ),
     NenSensorDescription(
         key="ga_last_bill_date",
@@ -284,6 +315,12 @@ class NenSensor(CoordinatorEntity[NenDataCoordinator], SensorEntity):
         if self.entity_description.key.endswith("_cap_usage"):
             consumptions = sub.get("consumptions") or {}
             attrs["delta_percentage"] = consumptions.get("delta_percentage")
+
+        if self.entity_description.key.endswith("_effective_unit_cost"):
+            attrs["monthly_rate"] = (sub.get("contract") or {}).get("monthly_rate")
+            attrs["previous_month_consumption"] = (sub.get("consumptions") or {}).get(
+                "previous_month"
+            )
 
         if "monthly_rate" in self.entity_description.key:
             contract = sub.get("contract", {})
