@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A refresh button on each subscription device that polls NeN again immediately.
 
+### Fixed
+
+- Previous-month consumption was always unset: `pastMonths[].period` comes as "Nov, 2026" and the daily series only covers the current month. Both formats are read now, and a partial month is never summed.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added

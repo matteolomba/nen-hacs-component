@@ -116,6 +116,7 @@ Notes:
 - Units are kWh for electricity, Sm³ for gas.
 - `consumptions.g2.data` is the daily series from a second-generation smart meter. Entries flagged `isMissing` or `isPartial` carry unusable values and must be skipped; zero values appear too.
 - Meters that are not 2G leave `g2.data` empty. `pastMonths` is the fallback, at monthly rather than daily resolution, with `realConsumption` preferred over `estimatedConsumption`.
+- Observed on a live account (2026-12-19): `pastMonths[].period` is `"Nov, 2026"`, not ISO, and `g2.data` only covers the current month. So the previous month comes from `pastMonths`; the daily series cannot cover it.
 - `maxConsumption` is the annual cap from the contract. `totalConsumption` is named year-to-date by NeN, but observed values reset at the start of each month, so it reads month-to-date in practice; be careful with any annual percentage built on it.
 - `deltaPercentage` is NeN's own pacing indicator against the cap. Its exact definition is undocumented.
 

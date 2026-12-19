@@ -34,19 +34,37 @@ class PreviousMonthConsumptionTest(unittest.TestCase):
 
         self.assertEqual(parsed["previous_month"], 42.5)
 
-    def test_daily_series_is_summed_when_no_aggregate(self) -> None:
+    def test_real_past_months_format_is_understood(self) -> None:
         parsed = self._parse(
-            date(2026, 5, 15),
-            g2={
-                "data": [
-                    {"period": "2026-03-31T00:00:00.000+00:00", "value": 1.0},
-                    {"period": "2026-04-01T00:00:00.000+00:00", "value": 7.1},
-                    {"period": "2026-04-02T00:00:00.000+00:00", "value": 8.306},
-                ]
-            },
+            date(2026, 12, 19),
+            pastMonths=[
+                {"period": "Oct, 2026", "realConsumption": "57"},
+                {
+                    "period": "Nov, 2026",
+                    "realConsumption": "366",
+                    "estimatedConsumption": "280",
+                },
+            ],
         )
 
-        self.assertEqual(parsed["previous_month"], 15.41)
+        self.assertEqual(parsed["previous_month"], 366.0)
+
+    def test_daily_series_is_summed_when_no_aggregate(self) -> None:
+        days = [
+            {"period": f"2026-04-{day:02d}T00:00:00.000+00:00", "value": 0.5}
+            for day in range(1, 31)
+        ]
+        parsed = self._parse(date(2026, 5, 15), g2={"data": days})
+
+        self.assertEqual(parsed["previous_month"], 15.0)
+
+    def test_a_partial_daily_window_is_not_summed(self) -> None:
+        parsed = self._parse(
+            date(2026, 5, 15),
+            g2={"data": [{"period": "2026-04-21T00:00:00.000+00:00", "value": 7.0}]},
+        )
+
+        self.assertIsNone(parsed["previous_month"])
 
     def test_a_missing_day_makes_the_daily_sum_unreliable(self) -> None:
         parsed = self._parse(
@@ -66,18 +84,29 @@ class PreviousMonthConsumptionTest(unittest.TestCase):
         self.assertIsNone(parsed["previous_month"])
 
     def test_unusable_entries_are_skipped(self) -> None:
+        days = [
+            {"period": f"2026-04-{day:02d}T00:00:00.000+00:00", "value": 1.0}
+            for day in range(1, 31)
+        ]
+        days[0] = {"period": "2026-04-01T00:00:00.000+00:00"}
         parsed = self._parse(
             date(2026, 5, 15),
             pastMonths=[{"period": "2026-04"}],
-            g2={
-                "data": [
-                    {"period": "2026-04-01T00:00:00.000+00:00"},
-                    {"period": "2026-04-02T00:00:00.000+00:00", "value": 5.0},
-                ]
-            },
+            g2={"data": days},
         )
 
-        self.assertEqual(parsed["previous_month"], 5.0)
+        # The aggregate has no usable value and the day without a reading
+        # leaves the month incomplete: no number is better than a wrong one.
+        self.assertIsNone(parsed["previous_month"])
+
+    def test_unparseable_periods_are_ignored(self) -> None:
+        parsed = self._parse(
+            date(2026, 5, 15),
+            pastMonths=[{"period": "boh", "realConsumption": 42.5}],
+            g2={"data": [{"period": "???", "value": 7.0}]},
+        )
+
+        self.assertIsNone(parsed["previous_month"])
 
     def test_no_data_leaves_it_unset(self) -> None:
         self.assertIsNone(self._parse(date(2026, 5, 15))["previous_month"])

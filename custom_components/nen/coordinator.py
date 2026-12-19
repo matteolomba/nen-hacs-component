@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import calendar
 import logging
+import re
 from datetime import date, timedelta
 from typing import Any
 
@@ -329,35 +331,71 @@ def _parse_consumptions(data: dict) -> dict:
     }
 
 
+_MONTH_ABBREVIATIONS = {
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
+}
+
+
+def _month_key(period: object) -> tuple[int, int] | None:
+    """Parse a period in either observed format.
+
+    g2 days are ISO ('2026-11-30T00:00:00.000+00:00'), pastMonths are
+    'Nov, 2026' as NeN writes them.
+    """
+    text = str(period or "").strip()
+    match = re.match(r"(\d{4})-(\d{2})", text)
+    if match:
+        return int(match.group(1)), int(match.group(2))
+    match = re.match(r"([A-Za-z]{3})[a-z]*,?\s+(\d{4})", text)
+    if match and match.group(1).lower() in _MONTH_ABBREVIATIONS:
+        return int(match.group(2)), _MONTH_ABBREVIATIONS[match.group(1).lower()]
+    return None
+
+
 def _previous_month_consumption(
     past_months: list[dict], daily: list[dict]
 ) -> float | None:
     """Consumption of the last complete calendar month.
 
-    pastMonths is NeN's own monthly aggregate, so it wins when present. The
-    daily series is summed only when no day of that month is missing or
-    partial, because a gap would silently undercount.
+    pastMonths is NeN's own monthly aggregate, so it wins. The daily series
+    is only a rolling window around today, so it is summed only when it
+    covers every day of that month: a partial window would undercount.
     """
-    month = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    previous = date.today().replace(day=1) - timedelta(days=1)
+    target = (previous.year, previous.month)
     for entry in past_months:
-        if str(entry.get("period", "")).startswith(month):
-            value = _safe_float(
-                entry.get("realConsumption") or entry.get("estimatedConsumption")
-            )
-            if value is not None:
-                return round(value, 2)
+        if _month_key(entry.get("period")) != target:
+            continue
+        value = _safe_float(
+            entry.get("realConsumption") or entry.get("estimatedConsumption")
+        )
+        if value is not None:
+            return round(value, 2)
     total = 0.0
-    seen = False
+    seen_days: set[int] = set()
     for entry in daily:
-        if not str(entry.get("period", "")).startswith(month):
+        if _month_key(entry.get("period")) != target:
             continue
         if entry.get("isMissing") or entry.get("isPartial"):
             return None
         value = _safe_float(entry.get("value"))
         if value is not None:
+            seen_days.add(int(str(entry.get("period"))[8:10]))
             total += value
-            seen = True
-    return round(total, 2) if seen else None
+    if len(seen_days) != calendar.monthrange(*target)[1]:
+        return None
+    return round(total, 2)
 
 
 def _parse_date(value: str | None) -> date | None:
