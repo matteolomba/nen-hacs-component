@@ -1,11 +1,15 @@
 {
   "domain": "nen",
   "name": "NeN Energy",
-  "codeowners": ["@matteolomba"],
+  "codeowners": [
+    "@matteolomba"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/matteolomba/nen-hacs-component",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/matteolomba/nen-hacs-component/issues",
-  "requirements": ["pycognito>=2024.5.1"],
-  "version": "1.4.0"
+  "requirements": [
+    "pycognito>=2024.5.1"
+  ],
+  "version": "1.5.0"
 }
