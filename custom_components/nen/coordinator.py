@@ -285,6 +285,7 @@ def _parse_bill(invoice: dict | None) -> dict:
 
 def _parse_consumptions(data: dict) -> dict:
     ac = data.get("annualConsumptions", {})
+    peaks: dict = data.get("peaks") or {}
     ytd = _safe_float(ac.get("totalConsumption"))
     cap = _safe_float(ac.get("maxConsumption"))
     cap_usage_percentage = (
@@ -316,6 +317,37 @@ def _parse_consumptions(data: dict) -> dict:
                 latest_date = month.get("period")
                 break
 
+    previous = _previous_month_details(past_months, daily)
+    peak_previous = None
+    for entry in peaks.get("pastMonths", []):
+        if _month_key(entry.get("period")) == _previous_month():
+            peak_previous = _safe_float(entry.get("powerPeak"))
+    readings: list[dict] = data.get("readings") or []
+    latest_reading: dict = {}
+    if readings:
+        newest = max(readings, key=lambda entry: str(entry.get("date") or ""))
+        latest_reading = {
+            "date": newest.get("date"),
+            "values": {
+                slot.get("name"): _safe_float(slot.get("value"))
+                for slot in newest.get("data", [])
+            },
+        }
+    month_details = {
+        "start_date": ac.get("consumptionStartDate"),
+        "missing_values": ac.get("missingValues"),
+        "partial_values": ac.get("partialValues"),
+        "estimated_days": ac.get("g2EstimatedDays"),
+        "estimated_consumption": _safe_float(ac.get("g2EstimatedConsumption")),
+        "distributor_real": _safe_float(ac.get("distributorRealConsumption")),
+        "distributor_estimated": _safe_float(ac.get("distributorEstimatedConsumption")),
+        "robo_consumption": _safe_float(ac.get("roboConsumption")),
+        "delta_percentage": _safe_float(ac.get("deltaPercentage")),
+        "is_2g": data.get("is2G"),
+        "is_robo_active": data.get("isRoboActive"),
+        "last_received": ac.get("lastDay2GConsumptionReceived"),
+    }
+
     return {
         "ytd": ytd,
         "cap": cap,
@@ -327,7 +359,12 @@ def _parse_consumptions(data: dict) -> dict:
         "daily": daily,
         "latest_value": latest_value,
         "latest_date": latest_date,
-        "previous_month": _previous_month_consumption(past_months, daily),
+        "previous_month": previous["value"] if previous else None,
+        "previous_month_details": previous or {},
+        "peak_current": _safe_float((peaks.get("g2Peaks") or {}).get("powerPeak")),
+        "peak_previous": peak_previous,
+        "latest_reading": latest_reading,
+        "month": month_details,
     }
 
 
@@ -363,25 +400,32 @@ def _month_key(period: object) -> tuple[int, int] | None:
     return None
 
 
-def _previous_month_consumption(
-    past_months: list[dict], daily: list[dict]
-) -> float | None:
-    """Consumption of the last complete calendar month.
+def _previous_month() -> tuple[int, int]:
+    previous = date.today().replace(day=1) - timedelta(days=1)
+    return previous.year, previous.month
+
+
+def _previous_month_details(past_months: list[dict], daily: list[dict]) -> dict | None:
+    """Consumption of the last complete calendar month, with its provenance.
 
     pastMonths is NeN's own monthly aggregate, so it wins. The daily series
     is only a rolling window around today, so it is summed only when it
     covers every day of that month: a partial window would undercount.
     """
-    previous = date.today().replace(day=1) - timedelta(days=1)
-    target = (previous.year, previous.month)
+    target = _previous_month()
     for entry in past_months:
         if _month_key(entry.get("period")) != target:
             continue
-        value = _safe_float(
-            entry.get("realConsumption") or entry.get("estimatedConsumption")
-        )
+        real = _safe_float(entry.get("realConsumption"))
+        estimated = _safe_float(entry.get("estimatedConsumption"))
+        value = real if real is not None else estimated
         if value is not None:
-            return round(value, 2)
+            return {
+                "value": round(value, 2),
+                "real": real,
+                "estimated": estimated,
+                "source": "pastMonths",
+            }
     total = 0.0
     seen_days: set[int] = set()
     for entry in daily:
@@ -395,7 +439,12 @@ def _previous_month_consumption(
             total += value
     if len(seen_days) != calendar.monthrange(*target)[1]:
         return None
-    return round(total, 2)
+    return {
+        "value": round(total, 2),
+        "real": round(total, 2),
+        "estimated": None,
+        "source": "daily",
+    }
 
 
 def _parse_date(value: str | None) -> date | None:

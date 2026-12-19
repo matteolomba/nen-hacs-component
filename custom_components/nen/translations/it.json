@@ -47,6 +47,8 @@
       "ee_consumption_cap_usage": { "name": "Uso del tetto annuo" },
       "ee_consumption_latest": { "name": "Consumo ultimo giorno" },
       "ee_previous_month": { "name": "Consumo mese precedente" },
+      "ee_peak_current": { "name": "Picco di potenza (mese corrente)" },
+      "ee_peak_previous": { "name": "Picco di potenza (mese precedente)" },
       "ee_monthly_rate": { "name": "Rata mensile" },
       "ee_unit_price": { "name": "Prezzo unitario" },
       "ee_effective_unit_cost": { "name": "Costo unitario effettivo" },

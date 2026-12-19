@@ -107,6 +107,8 @@ class ValueFunctionTest(unittest.TestCase):
                 "ee_consumption_cap_usage": 61.5,
                 "ee_consumption_latest": 8.306,
                 "ee_previous_month": None,
+                "ee_peak_current": None,
+                "ee_peak_previous": None,
                 "ee_monthly_rate": 99.0,
                 "ee_unit_price": 0.13943,
                 "ee_effective_unit_cost": None,
@@ -381,6 +383,49 @@ class AttributesTest(unittest.TestCase):
         attrs = self._attrs("ee_consumption_ytd")
 
         self.assertEqual(attrs["latest_date"], "2026-04-22T00:00:00.000+00:00")
+
+    def test_monthly_consumption_exposes_month_and_reading_details(self) -> None:
+        sub = {
+            **ELECTRICITY_SUB,
+            "consumptions": {
+                "latest_date": "2026-12-15",
+                "month": {"missing_values": 2, "partial_values": 15},
+                "latest_reading": {
+                    "date": "2026-11-17T02:00:00.000Z",
+                    "values": {"Fascia 1": 7622.0},
+                },
+            },
+        }
+        sensor = build(
+            by_key(ELECTRICITY_SENSORS, "ee_consumption_ytd"),
+            "ee-1",
+            {"ee-1": sub},
+        )
+
+        attrs = sensor.extra_state_attributes
+        self.assertEqual(attrs["missing_values"], 2)
+        self.assertEqual(attrs["reading_date"], "2026-11-17T02:00:00.000Z")
+        self.assertEqual(attrs["reading_Fascia 1"], 7622.0)
+
+    def test_previous_month_exposes_provenance(self) -> None:
+        sub = {
+            **ELECTRICITY_SUB,
+            "consumptions": {
+                "previous_month_details": {
+                    "real": 366.0,
+                    "estimated": 280.0,
+                    "source": "pastMonths",
+                },
+            },
+        }
+        sensor = build(
+            by_key(ELECTRICITY_SENSORS, "ee_previous_month"), "ee-1", {"ee-1": sub}
+        )
+
+        attrs = sensor.extra_state_attributes
+        self.assertEqual(attrs["real_consumption"], 366.0)
+        self.assertEqual(attrs["estimated_consumption"], 280.0)
+        self.assertEqual(attrs["source"], "pastMonths")
 
     def test_cap_usage_exposes_the_pacing_indicator(self) -> None:
         attrs = self._attrs("ee_consumption_cap_usage")

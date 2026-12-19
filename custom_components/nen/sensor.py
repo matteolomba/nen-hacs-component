@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfEnergy, UnitOfVolume
+from homeassistant.const import UnitOfEnergy, UnitOfPower, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -92,6 +92,26 @@ ELECTRICITY_SENSORS: tuple[NenSensorDescription, ...] = (
         suggested_display_precision=2,
         utility=UTILITY_ELECTRICITY,
         value_fn=lambda sub: (sub.get("consumptions") or {}).get("previous_month"),
+    ),
+    NenSensorDescription(
+        key="ee_peak_current",
+        name="Power Peak (Current Month)",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        suggested_display_precision=2,
+        utility=UTILITY_ELECTRICITY,
+        value_fn=lambda sub: (sub.get("consumptions") or {}).get("peak_current"),
+    ),
+    NenSensorDescription(
+        key="ee_peak_previous",
+        name="Power Peak (Previous Month)",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        suggested_display_precision=2,
+        utility=UTILITY_ELECTRICITY,
+        value_fn=lambda sub: (sub.get("consumptions") or {}).get("peak_previous"),
     ),
     NenSensorDescription(
         key="ee_monthly_rate",
@@ -311,10 +331,24 @@ class NenSensor(CoordinatorEntity[NenDataCoordinator], SensorEntity):
         if self.entity_description.key.endswith("_ytd"):
             consumptions = sub.get("consumptions") or {}
             attrs["latest_date"] = consumptions.get("latest_date")
+            for name, value in (consumptions.get("month") or {}).items():
+                attrs[name] = value
+            reading = consumptions.get("latest_reading") or {}
+            attrs["reading_date"] = reading.get("date")
+            for name, value in (reading.get("values") or {}).items():
+                attrs[f"reading_{name}"] = value
 
         if self.entity_description.key.endswith("_cap_usage"):
             consumptions = sub.get("consumptions") or {}
             attrs["delta_percentage"] = consumptions.get("delta_percentage")
+
+        if self.entity_description.key.endswith("_previous_month"):
+            details = (sub.get("consumptions") or {}).get(
+                "previous_month_details"
+            ) or {}
+            attrs["real_consumption"] = details.get("real")
+            attrs["estimated_consumption"] = details.get("estimated")
+            attrs["source"] = details.get("source")
 
         if self.entity_description.key.endswith("_effective_unit_cost"):
             attrs["monthly_rate"] = (sub.get("contract") or {}).get("monthly_rate")

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - A refresh button on each subscription device that polls NeN again immediately.
+- Power peak sensors (current and previous month) and attributes for the quality of the data: missing/partial/estimated counts, distributor and robo figures, meter readings per tariff band, and the real/estimated split of the previous month.
 
 ### Fixed
 

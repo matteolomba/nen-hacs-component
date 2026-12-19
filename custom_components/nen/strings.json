@@ -47,6 +47,8 @@
       "ee_consumption_cap_usage": { "name": "Annual Cap Usage" },
       "ee_consumption_latest": { "name": "Last Day Consumption" },
       "ee_previous_month": { "name": "Previous Month Consumption" },
+      "ee_peak_current": { "name": "Power Peak (Current Month)" },
+      "ee_peak_previous": { "name": "Power Peak (Previous Month)" },
       "ee_monthly_rate": { "name": "Monthly Rate" },
       "ee_unit_price": { "name": "Unit Price" },
       "ee_effective_unit_cost": { "name": "Effective Unit Cost" },

@@ -112,6 +112,112 @@ class PreviousMonthConsumptionTest(unittest.TestCase):
         self.assertIsNone(self._parse(date(2026, 5, 15))["previous_month"])
 
 
+class ConsumptionDetailsTest(unittest.TestCase):
+    @staticmethod
+    def _parse(today: date, payload: dict) -> dict:
+        with patch("custom_components.nen.coordinator.date") as fake_date:
+            fake_date.today.return_value = today
+            return _parse_consumptions(payload)
+
+    def test_previous_month_details_carry_real_and_estimated(self) -> None:
+        parsed = self._parse(
+            date(2026, 12, 19),
+            {
+                "consumptions": {
+                    "pastMonths": [
+                        {
+                            "period": "Nov, 2026",
+                            "realConsumption": "366",
+                            "estimatedConsumption": "280",
+                        }
+                    ]
+                }
+            },
+        )
+
+        self.assertEqual(
+            parsed["previous_month_details"],
+            {"value": 366.0, "real": 366.0, "estimated": 280.0, "source": "pastMonths"},
+        )
+
+    def test_a_zero_real_month_does_not_fall_back_to_the_estimate(self) -> None:
+        parsed = self._parse(
+            date(2026, 12, 19),
+            {
+                "consumptions": {
+                    "pastMonths": [
+                        {
+                            "period": "Nov, 2026",
+                            "realConsumption": "0",
+                            "estimatedConsumption": "280",
+                        }
+                    ]
+                }
+            },
+        )
+
+        self.assertEqual(parsed["previous_month"], 0.0)
+
+    def test_peaks_readings_and_month_details_are_parsed(self) -> None:
+        parsed = self._parse(
+            date(2026, 5, 15),
+            {
+                "is2G": True,
+                "isRoboActive": False,
+                "annualConsumptions": {
+                    "consumptionStartDate": "2026-05-01T00:00:00.000+00:00",
+                    "missingValues": 2,
+                    "partialValues": 15,
+                    "g2EstimatedDays": 0,
+                    "g2EstimatedConsumption": 0,
+                    "distributorRealConsumption": 0,
+                    "distributorEstimatedConsumption": 0,
+                    "roboConsumption": 0,
+                    "deltaPercentage": 0,
+                    "maxConsumption": 3692,
+                    "totalConsumption": 642.67,
+                },
+                "peaks": {
+                    "g2Peaks": {"powerPeak": 4.408},
+                    "pastMonths": [
+                        {"period": "Mar, 2026", "powerPeak": "3.74"},
+                        {"period": "Apr, 2026", "powerPeak": "4.86"},
+                    ],
+                },
+                "readings": [
+                    {
+                        "date": "2026-04-30T02:00:00.000Z",
+                        "period": "Apr, 2026",
+                        "data": [{"name": "Fascia 1", "value": "4436"}],
+                    },
+                    {
+                        "date": "2026-05-01T02:00:00.000Z",
+                        "period": "May, 2026",
+                        "data": [
+                            {"name": "Fascia 1", "value": "4500"},
+                            {"name": "Fascia 2", "value": "3957"},
+                        ],
+                    },
+                ],
+                "consumptions": {"pastMonths": [], "g2": {"data": []}},
+            },
+        )
+
+        self.assertEqual(parsed["peak_current"], 4.408)
+        self.assertEqual(parsed["peak_previous"], 4.86)
+        self.assertEqual(
+            parsed["latest_reading"],
+            {
+                "date": "2026-05-01T02:00:00.000Z",
+                "values": {"Fascia 1": 4500.0, "Fascia 2": 3957.0},
+            },
+        )
+        self.assertEqual(parsed["month"]["missing_values"], 2)
+        self.assertEqual(parsed["month"]["partial_values"], 15)
+        self.assertIs(parsed["month"]["is_2g"], True)
+        self.assertIs(parsed["month"]["is_robo_active"], False)
+
+
 class SafeFloatTest(unittest.TestCase):
     def test_italian_decimal_comma_is_accepted(self) -> None:
         self.assertEqual(_safe_float("0,13943"), 0.13943)
